@@ -1,72 +1,69 @@
 @page "/fetchproducts"
-@using System.Net.Http.Json
-@inject HttpClient Http
+@using System.Text.Json
+@inject HttpClient HttpClient
 
 <h3>Product List</h3>
 
-@if (isLoading)
-{
-    <p>Loading products...</p>
-}
-else if (!string.IsNullOrEmpty(errorMessage))
-{
-    <div class="alert alert-danger">
-        @errorMessage
-    </div>
-}
-else if (products is not null && products.Length > 0)
+@if (products != null)
 {
     <ul>
         @foreach (var product in products)
         {
             <li>
-                <strong>@product.Name</strong>
-                - $@product.Price.ToString("N2")
-                - Stock: @product.Stock
+                @product.Name - $@product.Price.ToString("N2") - Stock: @product.Stock
             </li>
         }
     </ul>
 }
+else if (!string.IsNullOrEmpty(errorMessage))
+{
+    <p class="text-danger">@errorMessage</p>
+}
 else
 {
-    <p>No products found.</p>
+    <p>Loading...</p>
 }
 
 @code {
     private Product[]? products;
-    private bool isLoading = true;
     private string? errorMessage;
 
     protected override async Task OnInitializedAsync()
     {
         try
         {
-            products = await Http.GetFromJsonAsync<Product[]>("api/products");
+            var response = await HttpClient.GetAsync("api/productlist");
 
-            if (products is null)
+            response.EnsureSuccessStatusCode();
+
+            var json = await response.Content.ReadAsStringAsync();
+
+            products = JsonSerializer.Deserialize<Product[]>(
+                json,
+                new JsonSerializerOptions
+                {
+                    PropertyNameCaseInsensitive = true
+                });
+
+            if (products == null)
             {
                 errorMessage = "The API returned no product data.";
             }
         }
+        catch (JsonException ex)
+        {
+            Console.WriteLine($"JSON Error: {ex.Message}");
+            errorMessage = "The product data returned by the API is invalid.";
+        }
         catch (HttpRequestException ex)
         {
-            errorMessage = $"Unable to connect to the product API: {ex.Message}";
-        }
-        catch (TaskCanceledException)
-        {
-            errorMessage = "The request timed out. Please try again.";
-        }
-        catch (System.Text.Json.JsonException)
-        {
-            errorMessage = "The product data returned by the API is invalid.";
+            Console.WriteLine($"HTTP Error: {ex.Message}");
+            errorMessage = "Unable to connect to the product API.";
         }
         catch (Exception ex)
         {
-            errorMessage = $"An unexpected error occurred: {ex.Message}";
-        }
-        finally
-        {
-            isLoading = false;
+            Console.WriteLine($"Error: {ex.Message}");
+            errorMessage = "An unexpected error occurred.";
         }
     }
 
